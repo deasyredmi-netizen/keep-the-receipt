@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VibeBooth - Virtual Photobooth</title>
+    <!-- Tailwind CSS untuk Styling -->
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <!-- html2canvas untuk generate strip foto -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #f0f4f8;
+            background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+            background-size: 16px 16px;
+        }
+        .heading-font {
+            font-family: 'Space Grotesk', sans-serif;
+        }
+        /* Efek Flash Kamera */
+        @keyframes flashEffect {
+            0% { opacity: 1; }
+            100% { opacity: 0; }
+        }
+        .flash {
+            animation: flashEffect 0.4s ease-out;
+        }
+        /* Filter Foto */
+        .filter-normal { filter: none; }
+        .filter-bw { filter: grayscale(100%); }
+        .filter-sepia { filter: sepia(80%); }
+        .filter-vintage { filter: sepia(40%) contrast(120%) brightness(90%); }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-between p-4 md:p-8 text-slate-800">
+
+    <!-- Efek Flash Layar -->
+    <div id="flashOverlay" class="fixed inset-0 bg-white z-50 pointer-events-none opacity-0"></div>
+
+    <!-- Header -->
+    <header class="w-full max-w-6xl text-center my-4">
+        <h1 class="heading-font text-4xl md:text-5xl font-bold tracking-tight bg-gradient-to-r from-indigo-600 to-pink-500 bg-clip-text text-transparent">📸 VibeBooth</h1>
+        <p class="text-slate-500 mt-2 font-medium">Ambil momen serumu dalam selembar strip foto klasik!</p>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="w-full max-w-6xl grid grid-cols-1 lg:grid-cols-12 gap-8 items-start my-auto">
+        
+        <!-- Kolom Kiri: Kamera & Kontrol (7 Kolom) -->
+        <div class="lg:col-span-7 bg-white p-6 rounded-3xl shadow-xl shadow-slate-200/50 border border-slate-100 flex flex-col gap-6">
+            
+            <!-- Area Live View Kamera / Placeholder -->
+            <div class="relative aspect-[4/3] w-full bg-slate-900 rounded-2xl overflow-hidden shadow-inner flex items-center justify-center group">
+                <video id="video" autoplay playsinline class="w-full h-full object-cover filter-normal scale-x-[-1]"></video>
+                <div id="cameraPlaceholder" class="absolute inset-0 bg-slate-900 flex flex-col items-center justify-center text-slate-400 p-4 text-center">
+                    <span class="text-4xl mb-3">🎥</span>
+                    <p class="font-semibold">Kamera belum aktif</p>
+                    <p class="text-xs text-slate-500 mt-1">Klik 'Aktifkan Kamera' di bawah untuk memulai</p>
+                </div>
+
+                <!-- Overlay Countdown -->
+                <div id="countdownOverlay" class="absolute inset-0 bg-black/40 flex items-center justify-center text-white text-8xl font-bold heading-font hidden">
+                    3
+                </div>
+                
+                <!-- Indikator Sesi Foto -->
+                <div id="shotIndicator" class="absolute top-4 right-4 bg-black/70 text-white px-3 py-1.5 rounded-full text-xs font-semibold tracking-wider uppercase hidden">
+                    Foto <span id="currentShot">1</span> dari 4
+                </div>
+            </div>
+
+            <!-- Kontrol Utama -->
+            <div class="flex flex-wrap gap-3 justify-center">
+                <button id="btnStartCamera" class="px-5 py-3 bg-slate-800 hover:bg-slate-900 text-white font-semibold rounded-xl shadow-sm transition-all flex items-center gap-2 text-sm cursor-pointer">
+                    <span>🔌</span> Aktifkan Kamera
+                </button>
+                <button id="btnCapture" disabled class="px-8 py-3 bg-gradient-to-r from-indigo-600 to-pink-500 hover:opacity-95 text-white font-bold rounded-xl shadow-md transition-all flex items-center gap-2 text-sm disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer">
+                    <span>⚡</span> Ambil Foto (4x)
+                </button>
+            </div>
+
+            <hr class="border-slate-100">
+
+            <!-- Kustomisasi (Filter & Frame) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-left">
+                <!-- Pilihan Filter -->
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">1. Pilih Filter</label>
+                    <select id="filterSelect" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:border-indigo-500 transition-colors">
+                        <option value="filter-normal">Normal (No Filter)</option>
+                        <option value="filter-bw">Retro Black & White</option>
+                        <option value="filter-sepia">Warm Sepia</option>
+                        <option value="filter-vintage">90s Vintage</option>
+                    </select>
+                </div>
+                <!-- Pilihan Tema Frame -->
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">2. Pilih Tema Frame</label>
+                    <select id="frameSelect" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:border-indigo-500 transition-colors">
+                        <option value="frame-white">Classic White Minimalist</option>
+                        <option value="frame-black">Dark Elegant Noir</option>
+                        <option value="frame-retro">Sweet Pink Pastel</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <!-- Kolom Kanan: Live Preview Photo Strip (5 Kolom) -->
+        <div class="lg:col-span-5 flex flex-col items-center gap-4">
+            <span class="block text-xs font-bold uppercase tracking-wider text-slate-400 self-start lg:self-center">✨ Hasil Photo Strip</span>
+            
+            <!-- Wadah Strip Foto (Akan di-render ke Gambar) -->
+            <div id="photoStrip" class="w-[260px] p-4 bg-white shadow-2xl transition-all duration-300 border border-slate-100 flex flex-col gap-3 items-center">
+                
+                <!-- 4 Slot Foto -->
+                <div class="photo-slot w-full aspect-[4/3] bg-slate-100 rounded-xs overflow-hidden flex items-center justify-center text-slate-300 text-xs font-medium border border-slate-200/50">Slot Foto 1</div>
+                <div class="photo-slot w-full aspect-[4/3] bg-slate-100 rounded-xs overflow-hidden flex items-center justify-center text-slate-300 text-xs font-medium border border-slate-200/50">Slot Foto 2</div>
+                <div class="photo-slot w-full aspect-[4/3] bg-slate-100 rounded-xs overflow-hidden flex items-center justify-center text-slate-300 text-xs font-medium border border-slate-200/50">Slot Foto 3</div>
+                <div class="photo-slot w-full aspect-[4/3] bg-slate-100 rounded-xs overflow-hidden flex items-center justify-center text-slate-300 text-xs font-medium border border-slate-200/50">Slot Foto 4</div>
+                
+                <!-- Bagian Bawah Strip (Watermark/Footer) -->
+                <div class="w-full text-center py-2 flex flex-col items-center justify-center mt-1">
+                    <p id="stripFooterText" class="heading-font font-bold text-sm tracking-widest text-slate-800">VIBEBOOTH</p>
+                    <span id="stripFooterDate" class="text-[9px] text-slate-400 font-medium tracking-wider mt-0.5 uppercase">13 JUNE 2026</span>
+                </div>
+            </div>
+
+            <!-- Aksi Unduh -->
+            <button id="btnDownload" disabled class="w-[260px] py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-md transition-all flex items-center justify-center gap-2 text-sm disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer">
+                <span>💾</span> Download Photo Strip
+            </button>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="w-full text-center text-xs text-slate-400 font-medium my-6">
+        Dibuat dengan 💻 menggunakan teknik Vibe Coding.
+    </footer>
+
+    <!-- Logika JavaScript Aplikasi -->
+    <script>
+        const video = document.getElementById('video');
+        const cameraPlaceholder = document.getElementById('cameraPlaceholder');
+        const btnStartCamera = document.getElementById('btnStartCamera');
+        const btnCapture = document.getElementById('btnCapture');
+        const btnDownload = document.getElementById('btnDownload');
+        const filterSelect = document.getElementById('filterSelect');
+        const frameSelect = document.getElementById('frameSelect');
+        const photoStrip = document.getElementById('photoStrip');
+        const countdownOverlay = document.getElementById('countdownOverlay');
+        const flashOverlay = document.getElementById('flashOverlay');
+        const shotIndicator = document.getElementById('shotIndicator');
+        const currentShotLabel = document.getElementById('currentShot');
+        const stripFooterText = document.getElementById('stripFooterText');
+        const stripFooterDate = document.getElementById('stripFooterDate');
+        const photoSlots = document.querySelectorAll('.photo-slot');
+
+        let stream = null;
+        let capturedImages = [];
+
+        // Atur Tanggal Hari Ini di Strip Foto
+        const options = { day: 'numeric', month: 'short', year: 'numeric' };
+        stripFooterDate.innerText = new Date().toLocaleDateString('en-US', options);
+
+        // 1. Fungsi Mengaktifkan Kamera
+        async function startCamera() {
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+                video.srcObject = stream;
+                cameraPlaceholder.classList.add('hidden');
+                btnCapture.disabled = false;
+                btnStartCamera.innerHTML = `<span>🔄</span> Kamera Aktif`;
+                btnStartCamera.classList.replace('bg-slate-800', 'bg-slate-200');
+                btnStartCamera.classList.replace('text-white', 'text-slate-700');
+            } catch (err) {
+                alert("Gagal mengakses kamera. Pastikan kamu memberikan izin akses kamera ya!");
+                console.error(err);
+            }
+        }
+
+        btnStartCamera.addEventListener('click', startCamera);
+
+        // 2. Sinkronisasi Filter Pilihan ke Live Video
+        filterSelect.addEventListener('change', (e) => {
+            video.className = `w-full h-full object-cover scale-x-[-1] ${e.target.value}`;
+        });
+
+        // 3. Sinkronisasi Tema Warna Frame
+        frameSelect.addEventListener('change', (e) => {
+            const theme = e.target.value;
+            // Reset kelas frame dasar
+            photoStrip.className = "w-[260px] p-4 shadow-2xl transition-all duration-300 border flex flex-col gap-3 items-center";
+            
+            if (theme === 'frame-white') {
+                photoStrip.classList.add('bg-white', 'border-slate-100');
+                stripFooterText.className = "heading-font font-bold text-sm tracking-widest text-slate-800";
+                stripFooterDate.className = "text-[9px] text-slate-400 font-medium tracking-wider mt-0.5 uppercase";
+            } else if (theme === 'frame-black') {
+                photoStrip.classList.add('bg-slate-950', 'border-slate-900');
+                stripFooterText.className = "heading-font font-bold text-sm tracking-widest text-slate-100";
+                stripFooterDate.className = "text-[9px] text-slate-500 font-medium tracking-wider mt-0.5 uppercase";
+            } else if (theme === 'frame-retro') {
+                photoStrip.classList.add('bg-pink-100', 'border-pink-200');
+                stripFooterText.className = "heading-font font-bold text-sm tracking-widest text-pink-700";
+                stripFooterDate.className = "text-[9px] text-pink-400 font-medium tracking-wider mt-0.5 uppercase";
+            }
+        });
+
+        // 4. Proses Capture Beruntun (4 Foto)
+        async function captureSession() {
+            btnCapture.disabled = true;
+            btnStartCamera.disabled = true;
+            capturedImages = [];
+            shotIndicator.classList.remove('hidden');
+
+            // Reset tampilan slot foto ke awal
+            photoSlots.forEach((slot, index) => {
+                slot.innerHTML = `Slot Foto ${index + 1}`;
+                slot.className = "photo-slot w-full aspect-[4/3] bg-slate-100 rounded-xs overflow-hidden flex items-center justify-center text-slate-300 text-xs font-medium border border-slate-200/50";
+            });
+
+            for (let i = 0; i < 4; i++) {
+                currentShotLabel.innerText = i + 1;
+                
+                // Jalankan hitung mundur 3 detik untuk tiap foto
+                await runCountdown(3);
+
+                // Efek Flash Kamera
+                flashOverlay.classList.add('flash');
+                setTimeout(() => flashOverlay.classList.remove('flash'), 400);
+
+                // Ambil Gambar dari Video Stream
+                takeSnapshot(i);
+                
+                // Jeda sebentar sebelum lanjut ke foto berikutnya (biar user siap-siap ganti gaya)
+                await new Promise(resolve => setTimeout(resolve, 1500));
+            }
+
+            shotIndicator.classList.add('hidden');
+            btnCapture.disabled = false;
+            btnStartCamera.disabled = false;
+            btnDownload.disabled = false;
+        }
+
+        // Fungsi Helper Hitung Mundur
+        function runCountdown(seconds) {
+            return new Promise((resolve) => {
+                countdownOverlay.classList.remove('hidden');
+                let counter = seconds;
+                countdownOverlay.innerText = counter;
+
+                const interval = setInterval(() => {
+                    counter--;
+                    if (counter > 0) {
+                        countdownOverlay.innerText = counter;
+                    } else {
+                        clearInterval(interval);
+                        countdownOverlay.classList.add('hidden');
+                        resolve();
+                    }
+                }, 1000);
+            });
+        }
+
+        // Fungsi Mengambil Snapshot Tunggal
+        function takeSnapshot(slotIndex) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 640;
+            canvas.height = 480;
+            const ctx = canvas.getContext('2d');
+
+            // Mirroring balik agar hasil foto searah dengan preview kamera asli
+            ctx.translate(canvas.width, 0);
+            ctx.scale(-1, 1);
+            
+            // Gambar frame video ke canvas internal
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+            // Ubah hasil canvas internal menjadi URL gambar berformat JPEG
+            const dataUrl = canvas.toDataURL('image/jpeg');
+            
+            // Masukkan gambar ke slot strip foto di sisi kanan layar
+            const targetSlot = photoSlots[slotIndex];
+            targetSlot.innerHTML = ''; // bersihkan teks placeholder
+            
+            const imgElement = document.createElement('img');
+            imgElement.src = dataUrl;
+            imgElement.className = `w-full h-full object-cover ${filterSelect.value}`;
+            
+            targetSlot.appendChild(imgElement);
+        }
+
+        btnCapture.addEventListener('click', captureSession);
+
+        // 5. Download Photo Strip via html2canvas
+        btnDownload.addEventListener('click', () => {
+            // Animasi sedikit saat memproses gambar
+            btnDownload.innerText = "⏳ Memproses Gambar...";
+            btnDownload.disabled = true;
+
+            html2canvas(photoStrip, {
+                scale: 3, // Meningkatkan resolusi gambar hasil unduhan agar jernih dan tajam
+                useCORS: true
+            }).then(canvas => {
+                const link = document.createElement('a');
+                link.download = `vibebooth-${Date.now()}.png`;
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+                
+                // Kembalikan status tombol setelah selesai unduh
+                btnDownload.innerHTML = "<span>💾</span> Download Photo Strip";
+                btnDownload.disabled = false;
+            }).catch(err => {
+                console.error("Gagal generate gambar:", err);
+                btnDownload.innerHTML = "<span>💾</span> Download Photo Strip";
+                btnDownload.disabled = false;
+            });
+        });
+    </script>
+</body>
+</html>
