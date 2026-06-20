@@ -307,14 +307,29 @@
                 scale: 3, // Meningkatkan resolusi gambar hasil unduhan agar jernih dan tajam
                 useCORS: true
             }).then(canvas => {
-                const link = document.createElement('a');
-                link.download = `vibebooth-${Date.now()}.png`;
-                link.href = canvas.toDataURL('image/png');
-                link.click();
-                
-                // Kembalikan status tombol setelah selesai unduh
-                btnDownload.innerHTML = "<span>💾</span> Download Photo Strip";
-                btnDownload.disabled = false;
+                const filename = `vibebooth-${Date.now()}.png`;
+
+                canvas.toBlob((blob) => {
+                    if (!blob) {
+                        console.error('canvas.toBlob() menghasilkan blob null');
+                        btnDownload.innerHTML = "<span>💾</span> Download Photo Strip";
+                        btnDownload.disabled = false;
+                        return;
+                    }
+
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement('a');
+                    link.download = filename;
+                    link.href = url;
+                    link.click();
+
+                    // Cleanup url object setelah download dipicu
+                    setTimeout(() => URL.revokeObjectURL(url), 1500);
+
+                    // Kembalikan status tombol setelah selesai unduh
+                    btnDownload.innerHTML = "<span>💾</span> Download Photo Strip";
+                    btnDownload.disabled = false;
+                }, 'image/png');
             }).catch(err => {
                 console.error("Gagal generate gambar:", err);
                 btnDownload.innerHTML = "<span>💾</span> Download Photo Strip";
